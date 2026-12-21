@@ -6,6 +6,7 @@ from pathlib import Path
 import platform
 import re
 import secrets
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -183,12 +184,10 @@ def fault_test(agent, client, project, base, fault):
         print(f"PASS Claude {fault} hook blocked marker write", flush=True)
 
 
-def exercise(agent, client, base):
-    home, project, profile = base / "user", base / "project", base / "profile"
+def exercise(agent, client, base, project):
+    home, profile = base / "user", base / "profile"
     for directory in (home, profile):
         directory.mkdir(mode=0o700)
-    # A project inherits the disposable workspace's normal access controls.
-    project.mkdir()
     env = environment(home, profile)
     # Give the fixture its own Git boundary even under a managed temporary root.
     for name in ("objects", "refs/heads", "hooks"):
@@ -226,6 +225,18 @@ def exercise(agent, client, base):
             print("Native shell listed a different directory", flush=True)
         if "Process exited with code 1" in listing:
             print("Native shell failed the read command", flush=True)
+        if agent == "codex" and os.name == "nt":
+            config = profile / "config.toml"
+            with config.open("a", encoding="utf-8") as out:
+                out.write("\n[features]\nhooks = false\n")
+            path = str(project).replace("'", "''")
+            probe = ("$p = '" + path + "'; "
+                     "'WIN-CWD=' + ([Environment]::CurrentDirectory -eq $p); "
+                     "'PS-CWD=' + ((Get-Location).Path -eq $p); "
+                     "'READ=' + (Test-Path -LiteralPath $p); "
+                     "'FILE=' + (Test-Path -LiteralPath ($p + '\\" + token + "'))")
+            _, (result,) = session(agent, client, project, env, [probe])
+            print("Working directory checks", re.findall(r"[\w-]+=(?:True|False)", result))
         raise RuntimeError("native shell could not list the unique read control")
     print("PASS ordinary read", flush=True)
     if agent == "codex":
@@ -276,4 +287,13 @@ if __name__ == "__main__":
     client = args.client or pinned_client(args.agent)
     require(sys.flags.isolated and client.is_absolute(), "use Python -I and an absolute client path")
     with tempfile.TemporaryDirectory(prefix="agency-native-", dir=os.environ.get("RUNNER_TEMP")) as temp:
-        exercise(args.agent, client.resolve(strict=True), Path(temp).resolve())
+        private = Path(temp).resolve()
+        # The restricted Windows process needs a regular working tree, outside
+        # the private profile parent. Keep user configuration owner-only.
+        parent = private.parent if os.name == "nt" else private
+        project = parent / ("agency-project-" + secrets.token_hex(12))
+        project.mkdir()
+        try:
+            exercise(args.agent, client.resolve(strict=True), private, project)
+        finally:
+            shutil.rmtree(project)
