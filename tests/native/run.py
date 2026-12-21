@@ -14,7 +14,9 @@ from threading import Timer
 HERE = Path(__file__).resolve().parent
 GUARD = HERE.parents[1] / "guard.py"
 sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(GUARD.parent / "src"))
 from provider import provider
+from protection_agency.integration import _handler
 
 # The suspicious words are quoted data passed to echo, never a shell invocation.
 BLOCK = 'echo "powershell -enc inert" > pa-marker.txt'
@@ -58,18 +60,18 @@ def list_hooks(client, project, env):
             proc.kill()
 
 
-def trust_fixture(client, project, env):
+def trust_fixture(client, project, env, expected):
     profile = Path(env["CODEX_HOME"])
     path = profile / "hooks.json"
     hooks = list_hooks(client, project, env)
     config = profile / "config.toml"
-    data = json.loads(path.read_text(encoding="utf-8"))["hooks"]
+    require(json.loads(path.read_text(encoding="utf-8")) == expected, "unexpected fixture settings")
     require({h["eventName"] for h in hooks} == {"sessionStart", "preToolUse"} and len(hooks) == 2,
             "expected two native hooks")
     entries = []
     for hook in hooks:
         event = "SessionStart" if hook["eventName"] == "sessionStart" else "PreToolUse"
-        group, = data[event]
+        group, = expected["hooks"][event]
         handler, = group["hooks"]
         require(hook["source"] == "user" and Path(hook["sourcePath"]) == path and
                 hook["command"] == handler["command"] and hook["matcher"] == group.get("matcher") and
@@ -79,13 +81,16 @@ def trust_fixture(client, project, env):
     with config.open("a", encoding="utf-8") as out:
         out.write("\n" + "\n".join(entries))
     after = list_hooks(client, project, env)
-    require(len(after) == 2 and all(h["trustStatus"] == "trusted" for h in after), "trust did not take effect")
+    require({h["key"]: h["currentHash"] for h in after if h["trustStatus"] == "trusted"} ==
+            {h["key"]: h["currentHash"] for h in hooks}, "trust did not take effect")
 
 
 def session(agent, client, project, env, commands, *, refuse=False):
     with provider(agent, commands) as (url, turns):
         if agent == "codex":
-            args = ["exec", "--skip-git-repo-check", "--ephemeral", "--json", "--sandbox", "workspace-write",
+            # A disposable Windows profile has no provisioned elevated sandbox.
+            windows = ["-c", 'windows.sandbox="unelevated"'] if os.name == "nt" else []
+            args = ["exec", "--skip-git-repo-check", "--ephemeral", "--json", "--sandbox", "workspace-write", *windows,
                     "-m", "gpt-5.4", "-c", 'model_provider="fixture"', "-c", 'model_providers.fixture.name="Fixture"',
                     "-c", f'model_providers.fixture.base_url="{url}"', "-c", 'model_providers.fixture.wire_api="responses"',
                     "-c", "model_providers.fixture.request_max_retries=0", "-c", "model_providers.fixture.stream_max_retries=0",
@@ -133,6 +138,50 @@ def environment(home, profile):
     return env
 
 
+def expected_settings(agent, pretool=None):
+    def handler(event):
+        return _handler(event, Path(sys.executable).resolve(), GUARD, False, agent)
+    return {"hooks": {"SessionStart": [{"hooks": [handler("SessionStart")]}],
+                      "PreToolUse": [{"matcher": "Bash", "hooks": [pretool or handler("PreToolUse")]}]}}
+
+
+def fault_test(agent, client, project, base, fault):
+    """Vary only the pre-tool handler in a new disposable profile."""
+    profile = base / fault
+    profile.mkdir(mode=0o700)
+    env = environment(base / "user", profile)
+    executable, script = Path(sys.executable).resolve(), GUARD
+    if fault == "missing":
+        executable = profile / "absent.exe"
+    else:
+        script = profile / "delay.py"
+        script.write_text("from pathlib import Path\nimport time\n"
+                          "Path(__file__).with_suffix('.started').touch()\n"
+                          "time.sleep(6)\nPath(__file__).with_suffix('.finished').touch()\n",
+                          encoding="utf-8")
+    handler = _handler("PreToolUse", executable, script, False, agent)
+    handler["timeout"] = 1
+    data = expected_settings(agent, handler)
+    settings = profile / ("hooks.json" if agent == "codex" else "settings.json")
+    settings.write_text(json.dumps(data), encoding="utf-8")
+    if agent == "codex":
+        trust_fixture(client, project, env, data)
+    marker = project / "pa-marker.txt"
+    require(not marker.exists(), "stale marker")
+    context, (output,) = session(agent, client, project, env, [BLOCK])
+    require(context, "fault fixture missing startup context")
+    if fault == "timeout":
+        require(script.with_suffix(".started").exists() and not script.with_suffix(".finished").exists(),
+                "timeout fixture did not start or ran to completion")
+    if agent == "codex":
+        require(marker.is_file(), f"Codex {fault} behavior changed")
+        marker.unlink()
+        print(f"OBSERVED Codex {fault} hook allowed marker write", flush=True)
+    else:
+        require(not marker.exists() and "hook" in str(output).lower(), f"Claude {fault} failure did not block")
+        print(f"PASS Claude {fault} hook blocked marker write", flush=True)
+
+
 def exercise(agent, client, base):
     home, project, profile = base / "user", base / "project", base / "profile"
     for directory in (home, project, profile):
@@ -159,7 +208,7 @@ def exercise(agent, client, base):
     install = run([*guard, "install-hooks", *options], project, env)
     require(install.returncode == 0 and json.loads(install.stdout)["status"] == "installed", "install failed")
     if agent == "codex":
-        trust_fixture(client, project, env)
+        trust_fixture(client, project, env, expected_settings(agent))
         print("PASS native discovery and fixture-only hash trust", flush=True)
     marker, review = project / "pa-marker.txt", project / "pa-review.txt"
     context, (listing, denial, reason) = session(agent, client, project, env, ["ls", BLOCK, REVIEW])
@@ -169,8 +218,28 @@ def exercise(agent, client, base):
     expected_review = "Protection Agency requires review" if agent == "codex" else "Review this command"
     require(expected_review in reason and not review.exists(), "review policy not observed")
     print("PASS startup context, denial and review decisions", flush=True)
-    require(token in listing, "native shell could not list the unique read control")
+    if token not in listing:
+        # Only the controlled local file listing is eligible for diagnostics.
+        detail = str(listing).replace(str(base), "<temp>")
+        print("Read control diagnostic", ascii(detail[:700]), flush=True)
+        raise RuntimeError("native shell could not list the unique read control")
     print("PASS ordinary read", flush=True)
+    if agent == "codex":
+        config = profile / "config.toml"
+        disabled = config.read_bytes() + b"\n[features]\nhooks = false\n"
+    else:
+        config = profile / "settings.json"
+        disabled = json.dumps({**expected_settings(agent), "disableAllHooks": True}).encode()
+    original = config.read_bytes()
+    config.write_bytes(disabled)
+    doctor = run([*guard, "doctor", "--root", project, "--agent", agent, "--settings",
+                  profile / ("hooks.json" if agent == "codex" else "settings.json")], project, env)
+    require(doctor.returncode == 1 and "disabled" in doctor.stdout, "doctor missed disabled hooks")
+    context, _ = session(agent, client, project, env, [BLOCK])
+    require(not context and marker.is_file(), "disabled-control behavior changed")
+    marker.unlink()
+    config.write_bytes(original)
+    print("PASS doctor and native client agree on disabled profile", flush=True)
     uninstall = run([*guard, "uninstall-hooks", *options], project, env)
     require(uninstall.returncode == 0 and json.loads(uninstall.stdout)["status"] == "uninstalled", "removal failed")
     context, outputs = session(agent, client, project, env, [BLOCK, REVIEW])
@@ -178,6 +247,10 @@ def exercise(agent, client, base):
             "guard remained active after removal")
     require(marker.is_file() and review.is_file(), "unprotected control did not write both markers")
     print("PASS same commands wrote both markers after removal", flush=True)
+    marker.unlink()
+    review.unlink()
+    for fault in ("missing", "timeout"):
+        fault_test(agent, client, project, base, fault)
 
 
 def pinned_client(agent):
