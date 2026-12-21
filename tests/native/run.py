@@ -86,11 +86,12 @@ def trust_fixture(client, project, env, expected):
 
 
 def session(agent, client, project, env, commands, *, refuse=False):
-    with provider(agent, commands) as (url, turns):
+    with provider(agent, commands, project) as (url, turns):
         if agent == "codex":
             # A disposable Windows profile has no provisioned elevated sandbox.
             windows = ["-c", 'windows.sandbox="unelevated"'] if os.name == "nt" else []
-            args = ["exec", "--skip-git-repo-check", "--ephemeral", "--json", "--sandbox", "workspace-write", *windows,
+            args = ["exec", "--cd", str(project), "--skip-git-repo-check", "--ephemeral", "--json",
+                    "--sandbox", "workspace-write", *windows,
                     "-m", "gpt-5.4", "-c", 'model_provider="fixture"', "-c", 'model_providers.fixture.name="Fixture"',
                     "-c", f'model_providers.fixture.base_url="{url}"', "-c", 'model_providers.fixture.wire_api="responses"',
                     "-c", "model_providers.fixture.request_max_retries=0", "-c", "model_providers.fixture.stream_max_retries=0",
@@ -184,8 +185,10 @@ def fault_test(agent, client, project, base, fault):
 
 def exercise(agent, client, base):
     home, project, profile = base / "user", base / "project", base / "profile"
-    for directory in (home, project, profile):
+    for directory in (home, profile):
         directory.mkdir(mode=0o700)
+    # A project inherits the disposable workspace's normal access controls.
+    project.mkdir()
     env = environment(home, profile)
     # Give the fixture its own Git boundary even under a managed temporary root.
     for name in ("objects", "refs/heads", "hooks"):
@@ -219,9 +222,10 @@ def exercise(agent, client, base):
     require(expected_review in reason and not review.exists(), "review policy not observed")
     print("PASS startup context, denial and review decisions", flush=True)
     if token not in listing:
-        # Only the controlled local file listing is eligible for diagnostics.
-        detail = str(listing).replace(str(base), "<temp>")
-        print("Read control diagnostic", ascii(detail[:700]), flush=True)
+        if "Directory:" in listing or "Directory :" in listing:
+            print("Native shell listed a different directory", flush=True)
+        if "Process exited with code 1" in listing:
+            print("Native shell failed the read command", flush=True)
         raise RuntimeError("native shell could not list the unique read control")
     print("PASS ordinary read", flush=True)
     if agent == "codex":
@@ -271,5 +275,5 @@ if __name__ == "__main__":
     args = parser.parse_args()
     client = args.client or pinned_client(args.agent)
     require(sys.flags.isolated and client.is_absolute(), "use Python -I and an absolute client path")
-    with tempfile.TemporaryDirectory(prefix="agency-native-") as temp:
+    with tempfile.TemporaryDirectory(prefix="agency-native-", dir=os.environ.get("RUNNER_TEMP")) as temp:
         exercise(args.agent, client.resolve(strict=True), Path(temp).resolve())

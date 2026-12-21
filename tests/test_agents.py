@@ -170,7 +170,8 @@ class AgentsTests(unittest.TestCase):
                        input_stream=Terminal("codex\nyes\n"), output_stream=output)
         self.assertEqual(status, 0, output.getvalue())
         self.assertIn("strict shell adapter", output.getvalue())
-        self.assertIn("errors/timeouts may continue", output.getvalue())
+        self.assertLess(output.getvalue().index("run a command unchecked"),
+                        output.getvalue().index("Install these two hook groups"))
         self.assertIn("not verified", output.getvalue())
 
     def test_cli_codex_demo_works_without_native_client(self):

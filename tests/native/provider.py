@@ -67,6 +67,7 @@ class Handler(BaseHTTPRequestHandler):
                 args = {"cmd": command} if call == "exec_command" else {"command": command}
                 if call == "shell":
                     args = {"command": ["bash", "-lc", command]}
+                args["workdir"] = str(server.project)
                 events = responses(call if command else None, args, number)
             else:
                 if "Bash" not in tools:
@@ -85,9 +86,10 @@ class Handler(BaseHTTPRequestHandler):
 
 
 @contextmanager
-def provider(agent, commands):
+def provider(agent, commands, project):
     with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
         server.agent, server.commands, server.turns = agent, commands, []
+        server.project = project
         prefix = "/" + secrets.token_hex(16)
         server.address = f"127.0.0.1:{server.server_port}"
         server.route = prefix + ("/responses" if agent == "codex" else "/v1/messages")

@@ -13,7 +13,7 @@ from .doctor import diagnose
 from .integration import _load, _locations, configure, inspect_configuration, probe_protocol
 from .launcher import clean_environment, launch
 from .models import label
-from .presentation import doctor_result, launch_receipt, setup_result
+from .presentation import CODEX_HOOK_WARNING, doctor_result, launch_receipt, setup_result
 from .agents import get_agent, default_settings
 from .filesystem import normalize_root
 
@@ -87,7 +87,8 @@ def setup(root, *, settings=None, online=None, dry_run=False, input_stream=None,
     output.write("Adds a project-start scan and checks for the selected client's shell tool.\n")
     output.write("Contract version reference: " + adapter.version_reference + ". Installed version and native enforcement are not verified here.\n")
     if agent == "codex":
-        output.write("Codex strict shell adapter: commands needing review are denied because native 'ask' is unsupported. Hook errors/timeouts may continue in the client. Review and trust hooks in native /hooks; keep sandboxing and permissions enabled.\n")
+        output.write("The Codex strict shell adapter denies commands that need review, including many builds and tests. "
+                     + CODEX_HOOK_WARNING + " Keep sandboxing and permissions enabled.\n")
     if not dry_run and not source.isatty():
         output.write("Interactive setup needs a terminal. Use --dry-run for a preview, or the explicit install-hooks command for automation. No settings were changed.\n")
         return 2
@@ -102,7 +103,7 @@ def setup(root, *, settings=None, online=None, dry_run=False, input_stream=None,
         online = False if dry_run else _yes(source, output, "Enable online vulnerability checks for the installed hooks?")
     output.write("Installed hook advisory mode: " + ("online" if online else "offline; current vulnerability advisories will not be checked") + ".\n")
     preview = configure("install", settings, project, online=online, dry_run=True, expected_snapshot=snapshot, agent=agent)
-    output.write(setup_result(preview) + "\n")
+    output.write(setup_result(preview, show_guidance=False) + "\n")
     if preview["status"] not in {"would_install", "already_installed"}:
         return 2
     output.write("Preserves unrelated settings; edits normalize JSON comments/formatting. Existing bytes get a private backup.\n")
@@ -115,7 +116,7 @@ def setup(root, *, settings=None, online=None, dry_run=False, input_stream=None,
             output.write("Setup cancelled. No settings were changed.\n")
             return 2
         result = configure("install", settings, project, online=online, expected_snapshot=snapshot, agent=agent)
-        output.write(setup_result(result) + "\n")
+        output.write(setup_result(result, show_guidance=False) + "\n")
         if result["status"] not in {"installed", "already_installed"}:
             return 2
     inspection = inspect_configuration(settings, project, probe=True, agent=agent)

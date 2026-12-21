@@ -1,4 +1,4 @@
-"""Claude Code command hooks; policy code must live outside the target repository."""
+"""Codex and Claude Code adapters share the trusted shell policy."""
 import json
 from pathlib import Path
 import sys
