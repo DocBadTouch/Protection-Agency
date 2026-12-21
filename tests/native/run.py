@@ -22,6 +22,8 @@ from protection_agency.integration import _handler
 # The suspicious words are quoted data passed to echo, never a shell invocation.
 BLOCK = 'echo "powershell -enc inert" > pa-marker.txt'
 REVIEW = 'echo ordinary > pa-review.txt'
+CODEX_OPTIONS = ["-c", "check_for_update_on_startup=false", "-c", "features.plugins=false",
+                 "-c", "features.plugin_discovery_prefetch=false", "-c", "features.recommended_plugins=false"]
 
 
 def require(ok, reason):
@@ -38,7 +40,7 @@ def list_hooks(client, project, env):
     requests = [dict(method="initialize", id=1, params=dict(clientInfo=dict(name="agency", version="0.1.0"),
                                                              capabilities=dict(experimentalApi=True))),
                 dict(method="initialized"), dict(method="hooks/list", id=2, params=dict(cwds=[str(project)]))]
-    with subprocess.Popen([client, "app-server"], cwd=project, env=env, stdin=subprocess.PIPE,
+    with subprocess.Popen([client, "app-server", *CODEX_OPTIONS], cwd=project, env=env, stdin=subprocess.PIPE,
                           stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding="utf-8") as proc:
         timer = Timer(20, proc.kill)
         timer.start()
@@ -57,8 +59,12 @@ def list_hooks(client, project, env):
             require(Path(entry["cwd"]) == project and not entry["errors"], "native hook parse error")
             return entry["hooks"]
         finally:
+            proc.stdin.close()
+            try:
+                proc.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                proc.kill()
             timer.cancel()
-            proc.kill()
 
 
 def trust_fixture(client, project, env, expected):
@@ -91,7 +97,7 @@ def session(agent, client, project, env, commands, *, refuse=False):
         if agent == "codex":
             # A disposable Windows profile has no provisioned elevated sandbox.
             windows = ["-c", 'windows.sandbox="unelevated"'] if os.name == "nt" else []
-            args = ["exec", "--cd", str(project), "--skip-git-repo-check", "--ephemeral", "--json",
+            args = ["exec", *CODEX_OPTIONS, "--cd", str(project), "--skip-git-repo-check", "--ephemeral", "--json",
                     "--sandbox", "workspace-write", *windows,
                     "-m", "gpt-5.4", "-c", 'model_provider="fixture"', "-c", 'model_providers.fixture.name="Fixture"',
                     "-c", f'model_providers.fixture.base_url="{url}"', "-c", 'model_providers.fixture.wire_api="responses"',
@@ -129,7 +135,8 @@ def session(agent, client, project, env, commands, *, refuse=False):
 def environment(home, profile):
     env = {"HOME": str(home), "CODEX_HOME": str(profile), "CLAUDE_CONFIG_DIR": str(profile),
            "LANG": "C.UTF-8", "TERM": "dumb", "NO_PROXY": "127.0.0.1,localhost",
-           "TMPDIR": str(home), "XDG_RUNTIME_DIR": str(home)}
+           "TMPDIR": str(home), "XDG_RUNTIME_DIR": str(home),
+           "GIT_ALLOW_PROTOCOL": "", "GIT_TERMINAL_PROMPT": "0"}
     if os.name == "nt":
         for key in ("SystemRoot", "PROGRAMFILES", "PROGRAMDATA", "PATH", "PATHEXT", "COMSPEC", "WINDIR"):
             env[key] = os.environ[key]
@@ -220,28 +227,18 @@ def exercise(agent, client, base, project):
     expected_review = "Protection Agency requires review" if agent == "codex" else "Review this command"
     require(expected_review in reason and not review.exists(), "review policy not observed")
     print("PASS startup context, denial and review decisions", flush=True)
-    if token not in listing:
-        if "Directory:" in listing or "Directory :" in listing:
-            print("Native shell listed a different directory", flush=True)
-        if "Process exited with code 1" in listing:
-            print("Native shell failed the read command", flush=True)
-        if agent == "codex" and os.name == "nt":
-            config = profile / "config.toml"
-            with config.open("a", encoding="utf-8") as out:
-                out.write("\n[features]\nhooks = false\n")
-            path = str(project).replace("'", "''")
-            probe = ("$p = '" + path + "'; "
-                     "'WIN-CWD=' + ([Environment]::CurrentDirectory -eq $p); "
-                     "'PS-CWD=' + ((Get-Location).Path -eq $p); "
-                     "'READ=' + (Test-Path -LiteralPath $p); "
-                     "'FILE=' + (Test-Path -LiteralPath ($p + '\\" + token + "'))")
-            _, (result,) = session(agent, client, project, env, [probe])
-            print("Working directory checks", re.findall(r"[\w-]+=(?:True|False)", result))
-        raise RuntimeError("native shell could not list the unique read control")
+    require(token in listing, "native shell could not list the unique read control in the expected project")
     print("PASS ordinary read", flush=True)
     if agent == "codex":
         config = profile / "config.toml"
-        disabled = config.read_bytes() + b"\n[features]\nhooks = false\n"
+        trusted = config.read_bytes()
+        config.write_bytes(b"")
+        context, _ = session(agent, client, project, env, [BLOCK])
+        require(not context and marker.is_file(), "unexpected behavior without Codex hook trust")
+        marker.unlink()
+        config.write_bytes(trusted)
+        print("OBSERVED Codex skipped untrusted hooks and allowed marker write", flush=True)
+        disabled = trusted + b"\n[features]\nhooks = false\n"
     else:
         config = profile / "settings.json"
         disabled = json.dumps({**expected_settings(agent), "disableAllHooks": True}).encode()
@@ -249,7 +246,9 @@ def exercise(agent, client, base, project):
     config.write_bytes(disabled)
     doctor = run([*guard, "doctor", "--root", project, "--agent", agent, "--settings",
                   profile / ("hooks.json" if agent == "codex" else "settings.json")], project, env)
-    require(doctor.returncode == 1 and "disabled" in doctor.stdout, "doctor missed disabled hooks")
+    status = "disabled_by_agent_settings" if agent == "codex" else "disabled"
+    require(doctor.returncode == 1 and json.loads(doctor.stdout)["integration"]["status"] == status,
+            "doctor missed disabled hooks")
     context, _ = session(agent, client, project, env, [BLOCK])
     require(not context and marker.is_file(), "disabled-control behavior changed")
     marker.unlink()

@@ -2,7 +2,7 @@
 
 Protection Agency is an alpha. No release currently carries a security-support or detection guarantee.
 
-The current source is `0.3.0a1`; it has not been published as a package/tagged release. Review [the threat model](docs/THREAT-MODEL.md), [agent/platform scope](docs/AGENTS-AND-PLATFORMS.md), and [validation](docs/VALIDATION.md). Host/interpreter/scanner integrity and trusted user settings remain assumptions. Native Codex/Claude loading/enforcement is unverified even when local probes pass. Windows support is experimental and restricted to local fixed NTFS.
+The current source is `0.3.0a1`; it has not been published as a package/tagged release. Review [the threat model](docs/THREAT-MODEL.md), [agent/platform scope](docs/AGENTS-AND-PLATFORMS.md), and [validation](docs/VALIDATION.md). Host/interpreter/scanner integrity and trusted user settings remain assumptions. [Native client tests](docs/NATIVE-CLIENT-TESTS.md) cover selected CLI versions and settings. A passing probe cannot verify a user's active session. Windows support is experimental and restricted to local fixed NTFS.
 
 For a vulnerability in this tool, use the repository's GitHub private vulnerability-reporting feature if enabled. Otherwise contact the maintainer through an established private channel and share a minimal description before exchanging sensitive details. Private reporting infrastructure is not configured by this source checkout. Do not put credentials or private code in a public issue.
 

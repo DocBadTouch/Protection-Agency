@@ -1,6 +1,6 @@
 # Agents and platforms
 
-Protection Agency's scanner, dependency checks, command policy, and MCP tools are shared. Agent adapters translate hook configuration/events; filesystem backends supply platform-specific safeguards. Source `0.3.0a1` adds Codex and native Windows implementation and tests. Native vendor-client enforcement remains unverified for both adapters.
+Protection Agency's scanner, dependency checks, command policy, and MCP tools are shared. Agent adapters translate hook configuration/events; filesystem backends supply platform-specific safeguards. Source `0.3.0a1` adds Codex and native Windows implementation and tests. [Native client tests](NATIVE-CLIENT-TESTS.md) exercise specific CLI versions with a local scripted provider. Your installed profile still needs native review.
 
 ## Choose an agent
 
@@ -19,7 +19,7 @@ Interactive `setup` asks which agent you use if `--agent` is omitted. A noninter
 | Before-start gate | Select `--agent codex` | Select `--agent claude` | Explicit external `--client`/`launch` |
 | Session context | Implemented adapter | Implemented adapter | Adapter needed |
 | Shell command hook | Experimental strict denials | Denials and native review requests | Adapter needed |
-| Actual native enforcement | **Unverified** | **Unverified** | **Unverified** |
+| Tested CLI paths | `codex exec` 0.169.0 | `claude -p` 2.1.295 | No native test |
 
 MCP tools act when called. Skills are instructions. Neither gives the server control over a client's other tools. The gate only protects launches routed through it. GUI/IDE sessions, other execution tools, global/client configuration, and commands started elsewhere need their own controls and sandboxing.
 
@@ -43,7 +43,7 @@ Project `.codex/config.toml` hook-disable controls produce high-priority `PA409`
 
 Windows uses handle-relative file operations and handle-based bounded enumeration. Read directory pins deny concurrent write/delete opens; the protected settings parent permits write sharing needed by native rename while retaining its identity through the handle. Junctions, symlinks, other reparse points, alternate data streams, reserved names, UNC/network/removable drives, relative-drive paths, and unsupported filesystems are refused. Settings must have a current-user or trusted SYSTEM/Administrators owner; foreign write grants/unsupported ACL entries and hard-linked settings are rejected. OWNER RIGHTS entries refer to that validated owner. New settings/backups have protected ACLs restricted to the current user, SYSTEM, and Administrators. Those privileged Windows principals remain trusted. Directory durability after rename is explicitly not attested.
 
-Reads, private backups, locks, handle-relative replacement, ACL rejection, junction refusal, shell-relay quoting, and native process markers have dedicated Windows tests. POSIX mode/terminal tests are identified separately; a skipped POSIX test is not Windows evidence. See [validation](VALIDATION.md) and the [CI workflow](../.github/workflows/tests.yml). Windows CI does not verify every retail Windows version or a real Codex/Claude session.
+Reads, private backups, locks, handle-relative replacement, ACL rejection, junction refusal, shell-relay quoting, and native process markers have dedicated Windows tests. POSIX mode/terminal tests are identified separately; a skipped POSIX test is not Windows evidence. See [validation](VALIDATION.md) and the [CI workflow](../.github/workflows/tests.yml). The separate [native client workflow](../.github/workflows/native-clients.yml) tests pinned executables on hosted runners. Retail Windows installations can differ.
 
 ## Native Windows quick start
 
