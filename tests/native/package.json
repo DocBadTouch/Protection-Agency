@@ -1,0 +1,14 @@
+{
+  "name": "protection-agency-native-fixtures",
+  "private": true,
+  "optionalDependencies": {
+    "@anthropic-ai/claude-code-linux-x64": "2.1.295",
+    "codex-linux-x64": "npm:@openai/codex@0.169.0-linux-x64",
+    "@anthropic-ai/claude-code-darwin-arm64": "2.1.295",
+    "codex-darwin-arm64": "npm:@openai/codex@0.169.0-darwin-arm64",
+    "@anthropic-ai/claude-code-darwin-x64": "2.1.295",
+    "codex-darwin-x64": "npm:@openai/codex@0.169.0-darwin-x64",
+    "@anthropic-ai/claude-code-win32-x64": "2.1.295",
+    "codex-win32-x64": "npm:@openai/codex@0.169.0-win32-x64"
+  }
+}

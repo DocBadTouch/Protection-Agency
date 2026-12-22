@@ -100,7 +100,7 @@ The child environment removes known interpreter/shell/dynamic-loader injection v
 
 Before any client starts, guard exits are `1` for high-priority findings, `2` for review/incomplete/changed/expired checks, `3` for check/start errors, and `130` for interruption. Once a client runs, its exit status is returned, so those codes can overlap client exit codes; the preflight's `execution` field distinguishes the phases.
 
-**The running client is not isolated by this launcher.** Use an appropriate OS/client sandbox, minimal credentials, and runtime permissions. This gate cannot undo IDE startup or code that already ran. Tests use inert marker-writing clients and POSIX pseudo-terminals; live Codex/Claude startup/session integration is still unverified. The launch command is deliberately not exposed over MCP.
+**The running client is not isolated by this launcher.** Use an appropriate OS/client sandbox, minimal credentials, and runtime permissions. This gate cannot undo IDE startup or code that already ran. [Native CLI tests](NATIVE-CLIENT-TESTS.md) supplement the inert marker and POSIX terminal tests. They exercise specific noninteractive sessions with a loopback provider. The launch command is deliberately not exposed over MCP.
 
 ## MCP setup
 
@@ -159,7 +159,7 @@ For manual setup, [examples/claude-settings.json](../examples/claude-settings.js
 - Startup findings identify execution surfaces; the SessionStart adapter cannot intercept other startup hooks or editor tasks that already run. The separate user-invoked `launch` gate inspects before starting a selected client, within its documented scope.
 - `PreToolUse` screens Bash command text. Recognized high-priority patterns are denied. A very small set of simple read commands returns no decision, leaving normal permissions in control. Other commands trigger a standard project scan, then a deny or a request for user review. This includes installs, builds, tests, inline interpreters, and Git commands that could invoke helpers.
 - Project advisory status and proposed-release advisory status are reported separately. A project with no matching dependencies does not establish coverage for a proposed installation.
-- The example sets `onFailure: "block"` and a 90-second timeout. That failure behavior requires **Claude Code v2.1.295+**. Verify it on the client you actually use: temporarily point the hook at a missing file and confirm that a Bash call is blocked. Older clients may continue when hooks cannot start or time out.
+- The example sets `onFailure: "block"` and a 90-second timeout. That failure behavior requires **Claude Code v2.1.295+**. Use the [disposable failure tests](NATIVE-CLIENT-TESTS.md) to check how the pinned client handles a missing hook and a timeout. Keep your everyday profile intact. Older clients may continue when hooks cannot start or time out.
 - Only the Bash tool is integrated. Other execution tools, MCP servers that execute code, IDE autorun, another terminal, and users disabling the hook are outside this adapter's control. Keep sandboxing and native permissions enabled.
 
 The [portable skill](../skills/protection-agency/SKILL.md) guides agents through scan, review, and rescan. Install it in the trusted skill location supported by your client. Skills are instructions, so they are weaker than enforced hooks. Scans, MCP calls, and doctor checks never install or repair hooks; settings edits require an explicit setup command.

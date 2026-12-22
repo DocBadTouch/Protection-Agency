@@ -4,6 +4,8 @@ Start with an issue describing a parser case, detection signal, bypass, or user 
 
 Run `python3 -I -m unittest discover -s tests -v` from the project directory. No third-party runtime dependencies are needed. Add meaningful inert fixtures for security behavior; never retrieve or execute malware during tests.
 
+For changes to startup, profiles or hook behavior, also run the [native client tests](docs/NATIVE-CLIENT-TESTS.md). They use pinned CLI binaries, disposable profiles and a scripted loopback provider. Check both the blocked cases and the successful control writes. Keep the integration fixtures separate from runtime dependencies and ordinary unit tests.
+
 CI runs Python 3.11–3.13 on Linux/macOS/Windows. Platform-specific POSIX terminal/mode tests and native NTFS parity tests are identified separately; skipped POSIX tests are not Windows evidence. See [validation](docs/VALIDATION.md). Use owned temporary projects/profiles and inert trusted processes; never edit a real agent profile or start a model session as a unit-test side effect. Do not weaken access-control checks to make platform tests pass.
 
 Detection contributions must include a public source, an exact scope/version where applicable, evidence type, expected false positives, and a review action. A suspicious string is not proof of compromise. Do not add family-wide package bans when evidence only names particular releases.

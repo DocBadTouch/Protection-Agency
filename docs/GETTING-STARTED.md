@@ -2,7 +2,7 @@
 
 Protection Agency helps inspect a project before an agent installs packages or runs code. Its shared scanner/MCP tools inspect selected files and dependency identities. Codex and Claude adapters add shell-command checks; other compatible MCP clients can use advisory tools. It cannot detect every attack, isolate a running client, or establish that a computer is uncompromised.
 
-Source alpha `0.3.0a1` requires Python 3.11+ and supports Linux/macOS plus experimental native Windows on local NTFS. You supply a trusted external client. The reviewed contract references are Claude Code 2.1.295 and Codex 0.169.0; actual installed versions and native enforcement remain unverified. See [agent/platform coverage](AGENTS-AND-PLATFORMS.md) for important differences, Windows instructions, and supported filesystem limits.
+Source alpha `0.3.0a1` requires Python 3.11+ and supports Linux/macOS plus experimental native Windows on local NTFS. You supply a trusted external client. Our [CLI tests](NATIVE-CLIENT-TESTS.md) use Claude Code 2.1.295 and Codex 0.169.0. Setup cannot verify your installed version or active session. See [agent/platform coverage](AGENTS-AND-PLATFORMS.md) for important differences, Windows instructions, and supported filesystem limits.
 
 ## 1. Get the tool and see a harmless demonstration
 
@@ -33,7 +33,7 @@ The wizard asks which agent you use, then shows the project/user profile. You ca
 
 Setup preserves unrelated settings and keeps a private original-byte backup before editing. JSON comments/formatting normalize. It refuses unsafe paths/permissions, explicit hook disabling, and detected conflicts. If settings change while you answer, it stops rather than applying a preview to another snapshot. Backups may contain existing secrets; keep them private. Setup does not approve the project, start an agent, change native permissions, or configure MCP/skills.
 
-After installation, it validates configuration and exercises the selected trusted adapter. **Local tests passed** and **native enforcement verified** are distinct states. Restart the client and inspect `/hooks`; Codex requires explicit native trust review. Its strict adapter denies review-needed commands because hook `ask` is unavailable, and native hook failures/timeouts can still continue. Keep native sandboxing and permissions enabled. Actual native loading, delivery, failure behavior, and sandbox integration still need real-client validation.
+After installation, it validates configuration and exercises the selected trusted adapter. **Local tests passed** and **native enforcement verified** are distinct states. Restart the client and inspect `/hooks`; Codex requires explicit native trust review. Its strict adapter denies review-needed commands because hook `ask` is unavailable, and native hook failures/timeouts can still continue. Keep native sandboxing and permissions enabled. If a hook is missing or untrusted, stop and check the selected profile before running project commands.
 
 Preview without prompts or settings writes:
 

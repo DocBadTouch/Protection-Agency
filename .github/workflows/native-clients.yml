@@ -1,0 +1,41 @@
+name: Native client acceptance
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/native-clients.yml'
+      - 'tests/native/**'
+      - 'src/protection_agency/**'
+      - 'guard.py'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/native-clients.yml'
+      - 'tests/native/**'
+      - 'src/protection_agency/**'
+      - 'guard.py'
+permissions:
+  contents: read
+jobs:
+  clients:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-15-intel, windows-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.12'
+      - name: Install locked test binaries without package scripts
+        working-directory: tests/native
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Codex CLI
+        run: python -I tests/native/run.py codex
+      - name: Claude Code
+        if: ${{ !cancelled() }}
+        run: python -I tests/native/run.py claude

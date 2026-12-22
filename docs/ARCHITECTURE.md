@@ -1,5 +1,7 @@
 # Architecture
 
+The [native acceptance suite](NATIVE-CLIENT-TESTS.md) runs outside the product. Its loopback server provides deterministic model responses to pinned CLI binaries and checks tool results against filesystem markers. The scanner, installer, MCP server and diagnostic commands never start this test service.
+
 ```mermaid
 flowchart LR
   A[CLI or MCP client] --> B[Fixed workspace root]

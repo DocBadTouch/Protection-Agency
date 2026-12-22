@@ -1,6 +1,11 @@
 """Plain terminal summaries; no source excerpts, color escapes, or model calls."""
 from .models import label
 
+CODEX_HOOK_WARNING = (
+    "Codex can run a command unchecked if a hook fails to start or times out. "
+    "Review both hooks in /hooks before you rely on them."
+)
+
 ADVISORIES = {
     "complete": "Current advisory lookup completed for eligible public dependency identities.",
     "not_requested": "Current vulnerability advisories were not checked (offline mode).",
@@ -49,7 +54,7 @@ def scan_result(report, *, full=False):
     return "\n".join(lines)
 
 
-def setup_result(result):
+def setup_result(result, *, show_guidance=True):
     client = "Codex" if result.get("client") == "codex" else "Claude"
     messages = {
         "installed": client + " user hooks installed.", "uninstalled": "Protection Agency hooks removed.",
@@ -69,8 +74,9 @@ def setup_result(result):
     if result.get("changed"):
         lines.append("Unrelated settings were preserved. Restart the selected client after configuration changes.")
     lines.append("Native client enforcement: not verified.")
-    if result.get("client") == "codex":
-        lines.append("Codex: strict review denials; hook errors/timeouts may continue. Native /hooks trust review is required.")
+    if (show_guidance and result.get("client") == "codex"
+            and result["status"] in {"installed", "already_installed", "would_install", "applied_with_warning"}):
+        lines.append(CODEX_HOOK_WARNING)
     return "\n".join(lines)
 
 
@@ -86,7 +92,7 @@ def doctor_result(result):
                       "Trusted hook response test: " + label(integration["probe"]),
                       "Contract version reference: " + integration["minimum_client_version"] + " (installed version not checked)."])
         if integration.get("client") == "codex":
-            lines.append("Codex hook errors/timeouts may continue; review-needed commands are denied, since native 'ask' is unsupported.")
+            lines.append("The Codex adapter denies commands that need review. " + CODEX_HOOK_WARNING)
     lines.extend(label(warning) for warning in result.get("warnings", []))
     lines.append("Native client enforcement: not verified. Confirm this profile and its hooks in the actual client.")
     return "\n".join(lines)

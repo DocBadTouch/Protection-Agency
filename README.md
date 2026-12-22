@@ -6,7 +6,7 @@ Protection Agency screens projects for known malicious package releases, publish
 
 Created by [DocBadTouch](https://github.com/DocBadTouch). Free, MIT licensed, runs locally, and makes no AI/model calls.
 
-**Source alpha `0.3.0a1` · Python 3.11+ · Linux/macOS and experimental native Windows on local NTFS.** Real Codex/Claude sessions remain unverified. This is screening, not a guarantee that your computer or project is safe. Keep native sandboxing and permissions enabled. See the [agent/platform coverage matrix](docs/AGENTS-AND-PLATFORMS.md).
+**Source alpha `0.3.0a1` · Python 3.11+ · Linux/macOS and experimental native Windows on local NTFS.** We [test the real Codex and Claude CLIs](docs/NATIVE-CLIENT-TESTS.md) with scripted local responses. Your installed version, settings and permissions can change the result. Keep sandboxing enabled and check [what each agent supports](docs/AGENTS-AND-PLATFORMS.md).
 
 ## Try it without running a project
 
@@ -59,7 +59,7 @@ agency open --agent codex --online
 
 This checks the current project **before starting the selected client**, stopping on high-priority findings or incomplete coverage. It discovers an installed external executable on the sanitized PATH; it never downloads one. Native Windows launch requires an `.exe`, with batch shims refused. Findings can stop startup for review.
 
-During a session, installed hooks screen the client's shell tool. Claude can request native review. **Codex's experimental strict adapter denies commands needing review**, because Codex does not support hook `ask`; ordinary builds/tests may be blocked. Codex can continue after hook startup/timeout errors. Keep this limitation in mind before installing strict hooks; read-only MCP and the guard before startup remain separately useful. [Adapter behavior and limits](docs/AGENTS-AND-PLATFORMS.md).
+During a session, installed hooks screen the client's shell tool. Claude can request native review. **Codex's experimental strict adapter denies commands needing review**, because Codex does not support hook `ask`; ordinary builds/tests may be blocked. **Codex can run a command unchecked if the hook cannot start or times out.** We observed both cases in the CLI tests. Keep this limitation in mind before installing strict hooks; read-only MCP and the guard before startup remain separately useful. [Adapter behavior and limits](docs/AGENTS-AND-PLATFORMS.md).
 
 `--online` sends eligible public dependency names/versions to the OSV advisory service, not source code or credentials. Keep confidential inventories offline. The startup gate requires completed online coverage; offline checks remain useful but will not authorize a client launch. [Privacy and supported scope](docs/THREAT-MODEL.md).
 

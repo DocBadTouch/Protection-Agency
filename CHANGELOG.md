@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Add a [native acceptance suite](docs/NATIVE-CLIENT-TESTS.md) for Codex CLI 0.169.0 and Claude Code 2.1.295 on Linux, macOS and Windows. It covers guarded startup, hook discovery and trust, session context, shell decisions, disabled profiles, uninstall, missing executables and timeouts. The test-only binaries use locked versions and scripted local responses.
+- Explain before setup that Codex can run commands unchecked when a hook fails to start or times out. Native tests demonstrate this behavior with harmless writes. The guard continues to report the user's own session as unverified.
+
 ## 0.3.0a1 — development prerelease
 
 - Add a shared agent registry and `agents` capability report, with explicit/interactive Codex or Claude selection for setup/opening. Keep CLI scanning, dependency checks, four read-only MCP tools, the startup gate, and the portable skill shared. Honor agent-specific profile directories; retain legacy Claude defaults for existing explicit commands.
